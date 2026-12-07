@@ -1,0 +1,19 @@
+# Secrets & local runtime files
+.env
+*.env
+*.key
+*.pem
+*.ppk
+config.json
+rate_limit.json
+calls_backup.jsonl
+
+# Build artifacts & archives
+*.zip
+
+# Python / OS / Editor
+__pycache__/
+*.py[cod]
+*.log
+.DS_Store
+Thumbs.db

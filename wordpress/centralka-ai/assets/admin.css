@@ -1,0 +1,100 @@
+/* Centralka AI wp-admin styles */
+.centralka-wrap .centralka-badge {
+    display: inline-block;
+    padding: 2px 8px;
+    border-radius: 12px;
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 1.5;
+}
+.centralka-badge-high { background: #fde8e8; color: #b91c1c; }
+.centralka-badge-normal { background: #e0f2fe; color: #0369a1; }
+.centralka-badge-low { background: #f3f4f6; color: #4b5563; }
+
+.centralka-badge-new { background: #fef3c7; color: #92400e; }
+.centralka-badge-in_progress { background: #dbeafe; color: #1d4ed8; }
+.centralka-badge-done { background: #dcfce7; color: #15803d; }
+
+.centralka-badge-vip { background: #fae8ff; color: #86198f; margin-left: 4px; }
+.centralka-badge-blocked { background: #fee2e2; color: #991b1b; margin-left: 4px; }
+
+.centralka-cards {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+    gap: 16px;
+    margin: 16px 0;
+}
+.centralka-card {
+    background: #fff;
+    border: 1px solid #dcdcde;
+    border-radius: 4px;
+    padding: 16px;
+}
+.centralka-card h2, .centralka-card h3 {
+    margin-top: 0;
+    border-bottom: 1px solid #f0f0f1;
+    padding-bottom: 8px;
+}
+.centralka-kv {
+    width: 100%;
+    border-collapse: collapse;
+}
+.centralka-kv th {
+    text-align: left;
+    width: 160px;
+    padding: 6px 8px 6px 0;
+    color: #50575e;
+    vertical-align: top;
+}
+.centralka-kv td {
+    padding: 6px 0;
+}
+.centralka-transcript {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    max-height: 460px;
+    overflow-y: auto;
+    padding: 8px 0;
+}
+.centralka-msg {
+    padding: 10px 12px;
+    border-radius: 6px;
+    max-width: 85%;
+}
+.centralka-msg-assistant {
+    background: #f0f6fc;
+    border: 1px solid #c5d9ed;
+    align-self: flex-start;
+}
+.centralka-msg-caller {
+    background: #f6f7f7;
+    border: 1px solid #dcdcde;
+    align-self: flex-end;
+}
+.centralka-msg-role {
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+    color: #50575e;
+    margin-bottom: 4px;
+}
+.centralka-topbar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    align-items: center;
+    justify-content: space-between;
+    background: #fff;
+    border: 1px solid #dcdcde;
+    padding: 10px 14px;
+    margin: 12px 0;
+}
+.centralka-code {
+    background: #f6f7f7;
+    border: 1px solid #dcdcde;
+    padding: 10px 12px;
+    font-family: monospace;
+    white-space: pre-wrap;
+    word-break: break-all;
+}
