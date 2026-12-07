@@ -1,6 +1,6 @@
 <?php
 /**
- * GitHub Releases self-updater for Centralka AI WordPress plugin.
+ * GitHub Releases & Tags self-updater for Centralka AI WordPress plugin.
  */
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -32,7 +32,7 @@ class Centralka_AI_Updater {
 	}
 
 	/**
-	 * Fetch latest release info from GitHub API (cached).
+	 * Fetch latest release (or newest tag fallback) from GitHub API.
 	 */
 	public static function get_latest_release( $force = false ) {
 		if ( ! $force ) {
@@ -57,60 +57,98 @@ class Centralka_AI_Updater {
 			$headers['Authorization'] = 'Bearer ' . $token;
 		}
 
-		$url      = 'https://api.github.com/repos/' . $repo . '/releases/latest';
-		$response = wp_remote_get(
-			$url,
+		// 1. Try GitHub Releases first.
+		$rel_resp = wp_remote_get(
+			'https://api.github.com/repos/' . $repo . '/releases/latest',
 			array(
 				'timeout' => 10,
 				'headers' => $headers,
 			)
 		);
 
-		if ( is_wp_error( $response ) || 200 !== (int) wp_remote_retrieve_response_code( $response ) ) {
-			set_transient( self::TRANSIENT_KEY, array( 'error' => true ), 15 * MINUTE_IN_SECONDS );
-			return null;
-		}
-
-		$data = json_decode( wp_remote_retrieve_body( $response ), true );
-		if ( ! is_array( $data ) || empty( $data['tag_name'] ) ) {
-			set_transient( self::TRANSIENT_KEY, array( 'error' => true ), 15 * MINUTE_IN_SECONDS );
-			return null;
-		}
-
-		$version      = ltrim( (string) $data['tag_name'], 'vV' );
-		$download_url = '';
-
-		if ( ! empty( $data['assets'] ) && is_array( $data['assets'] ) ) {
-			foreach ( $data['assets'] as $asset ) {
-				if ( empty( $asset['name'] ) ) {
-					continue;
-				}
-				if ( 'centralka-ai.zip' === $asset['name'] || '.zip' === substr( (string) $asset['name'], -4 ) ) {
-					// Private repos require asset API URL + Accept: application/octet-stream.
-					$download_url = ( '' !== $token && ! empty( $asset['url'] ) )
-						? (string) $asset['url']
-						: (string) ( $asset['browser_download_url'] ?? '' );
-					if ( 'centralka-ai.zip' === $asset['name'] ) {
-						break;
+		if ( ! is_wp_error( $rel_resp ) && 200 === (int) wp_remote_retrieve_response_code( $rel_resp ) ) {
+			$data = json_decode( wp_remote_retrieve_body( $rel_resp ), true );
+			if ( is_array( $data ) && ! empty( $data['tag_name'] ) ) {
+				$version      = ltrim( (string) $data['tag_name'], 'vV' );
+				$download_url = '';
+				if ( ! empty( $data['assets'] ) && is_array( $data['assets'] ) ) {
+					foreach ( $data['assets'] as $asset ) {
+						if ( empty( $asset['name'] ) ) {
+							continue;
+						}
+						if ( 'centralka-ai.zip' === $asset['name'] || '.zip' === substr( (string) $asset['name'], -4 ) ) {
+							$download_url = ( '' !== $token && ! empty( $asset['url'] ) )
+								? (string) $asset['url']
+								: (string) ( $asset['browser_download_url'] ?? '' );
+							if ( 'centralka-ai.zip' === $asset['name'] ) {
+								break;
+							}
+						}
 					}
 				}
+				if ( '' === $download_url && ! empty( $data['zipball_url'] ) ) {
+					$download_url = (string) $data['zipball_url'];
+				}
+				$release = array(
+					'version'      => $version,
+					'tag_name'     => (string) $data['tag_name'],
+					'html_url'     => (string) ( $data['html_url'] ?? 'https://github.com/' . $repo . '/releases' ),
+					'published_at' => (string) ( $data['published_at'] ?? '' ),
+					'body'         => (string) ( $data['body'] ?? '' ),
+					'download_url' => $download_url,
+					'repo'         => $repo,
+				);
+				set_transient( self::TRANSIENT_KEY, $release, 6 * HOUR_IN_SECONDS );
+				return $release;
 			}
 		}
 
-		if ( '' === $download_url && ! empty( $data['zipball_url'] ) ) {
-			$download_url = (string) $data['zipball_url'];
+		// 2. Fallback to GitHub Tags API (works even without Releases / Actions).
+		$tags_resp = wp_remote_get(
+			'https://api.github.com/repos/' . $repo . '/tags?per_page=20',
+			array(
+				'timeout' => 10,
+				'headers' => $headers,
+			)
+		);
+		if ( is_wp_error( $tags_resp ) || 200 !== (int) wp_remote_retrieve_response_code( $tags_resp ) ) {
+			set_transient( self::TRANSIENT_KEY, array( 'error' => true ), 15 * MINUTE_IN_SECONDS );
+			return null;
+		}
+
+		$tags = json_decode( wp_remote_retrieve_body( $tags_resp ), true );
+		if ( ! is_array( $tags ) || empty( $tags ) ) {
+			set_transient( self::TRANSIENT_KEY, array( 'error' => true ), 15 * MINUTE_IN_SECONDS );
+			return null;
+		}
+
+		$best_tag     = null;
+		$best_version = '0.0.0';
+		foreach ( $tags as $t ) {
+			if ( empty( $t['name'] ) ) {
+				continue;
+			}
+			$ver = ltrim( (string) $t['name'], 'vV' );
+			if ( preg_match( '/^\d+\.\d+(\.\d+)?/', $ver ) && version_compare( $ver, $best_version, '>' ) ) {
+				$best_version = $ver;
+				$best_tag     = $t;
+			}
+		}
+
+		if ( ! $best_tag ) {
+			set_transient( self::TRANSIENT_KEY, array( 'error' => true ), 15 * MINUTE_IN_SECONDS );
+			return null;
 		}
 
 		$release = array(
-			'version'      => $version,
-			'tag_name'     => (string) $data['tag_name'],
-			'html_url'     => (string) ( $data['html_url'] ?? 'https://github.com/' . $repo . '/releases' ),
-			'published_at' => (string) ( $data['published_at'] ?? '' ),
-			'body'         => (string) ( $data['body'] ?? '' ),
-			'download_url' => $download_url,
+			'version'      => $best_version,
+			'tag_name'     => (string) $best_tag['name'],
+			'html_url'     => 'https://github.com/' . $repo . '/releases/tag/' . rawurlencode( (string) $best_tag['name'] ),
+			'published_at' => '',
+			'body'         => 'Aktualizacja z tagu GitHub: ' . (string) $best_tag['name'],
+			'download_url' => (string) ( $best_tag['zipball_url'] ?? 'https://api.github.com/repos/' . $repo . '/zipball/' . rawurlencode( (string) $best_tag['name'] ) ),
 			'repo'         => $repo,
 		);
-
 		set_transient( self::TRANSIENT_KEY, $release, 6 * HOUR_IN_SECONDS );
 		return $release;
 	}
@@ -189,12 +227,16 @@ class Centralka_AI_Updater {
 			return $source;
 		}
 
-		$nested_plugin = trailingslashit( $source ) . 'wordpress/' . self::PLUGIN_SLUG;
-		if ( $wp_filesystem && $wp_filesystem->is_dir( $nested_plugin ) ) {
-			$source = trailingslashit( $nested_plugin );
+		$desired = trailingslashit( $remote_source ) . self::PLUGIN_SLUG;
+		$nested  = trailingslashit( $source ) . 'wordpress/' . self::PLUGIN_SLUG;
+
+		if ( $wp_filesystem && $wp_filesystem->is_dir( $nested ) ) {
+			if ( $wp_filesystem->move( $nested, $desired, true ) ) {
+				return trailingslashit( $desired );
+			}
+			return trailingslashit( $nested );
 		}
 
-		$desired = trailingslashit( dirname( untrailingslashit( $source ) ) ) . self::PLUGIN_SLUG;
 		if ( untrailingslashit( $source ) === $desired ) {
 			return $source;
 		}
@@ -207,7 +249,7 @@ class Centralka_AI_Updater {
 	}
 
 	/**
-	 * Add GitHub Bearer token when downloading private release assets.
+	 * Add GitHub Bearer token when downloading private release assets or zipballs.
 	 */
 	public static function inject_auth_headers( $args, $url ) {
 		if ( false === strpos( (string) $url, 'api.github.com/repos/' ) ) {
